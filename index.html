@@ -34,15 +34,15 @@
   <section>
     <h2>My vote</h2>
     <div class="picks" id="picks"></div>
-    <div class="field" style="margin-top:10px"><label for="voter-name">Your name</label><input type="text" id="voter-name" placeholder="Name" autocomplete="given-name"></div>
     <div class="summary" id="line"></div>
     <div class="btn-row">
-      <button type="button" class="btn primary" id="submit" disabled>Submit my vote</button>
+      <a class="btn primary disabled" id="submit" role="button" aria-disabled="true" target="_blank" rel="noopener">Vote in Telegram</a>
       <button type="button" class="btn quiet" id="copy">Copy my picks</button>
     </div>
+    <div class="status" id="own-note" hidden>Picked your own listing? Paste its link in the Telegram group too.</div>
     <div class="status" id="submit-status"></div>
     <div id="results"></div>
-    <div class="small">Submitting with the same name replaces your earlier vote.</div>
+    <div class="small">Changed your mind? Vote in Telegram again; your latest vote replaces the earlier one.</div>
   </section>
 
   <p class="foot">Fares checked 16 Dec 2026 and may move. Photos and details from each listing.</p>
@@ -50,7 +50,7 @@
 
 <div class="bottom-bar" id="bar">
   <span id="bar-count">0/3 picked</span>
-  <button type="button" class="btn primary" id="bar-submit" disabled>Submit my vote</button>
+  <a class="btn primary disabled" id="bar-submit" role="button" aria-disabled="true" target="_blank" rel="noopener">Vote in Telegram</a>
 </div>
 <script src="app.js"></script>
 </body>

@@ -120,3 +120,9 @@ input[type="text"], input[type="url"] { width: 100%; max-width: 100%; font-size:
 .bottom-bar span { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .bottom-bar .btn { min-height: 40px; padding: 8px 14px; white-space: nowrap; }
 .bottom-bar.hidden { display: none; }
+
+/* Telegram vote link styled as a button */
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; max-width: 100%; }
+a.btn.primary.disabled { opacity: .4; cursor: default; pointer-events: none; }
+.linkbtn { font: inherit; font-size: inherit; background: none; border: 0; padding: 0; color: var(--accent, #0a66ff); text-decoration: underline; cursor: pointer; }
+.results .k { color: var(--muted); margin-right: 4px; }

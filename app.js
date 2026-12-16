@@ -1,7 +1,9 @@
 /* Les Arcs trip picker — plain JS, no build step */
 
-// Paste the Apps Script web app /exec URL here to turn on shared voting.
-const VOTE_API_URL = "";
+// Shared votes live in votes.json in this repo (see VOTES.md).
+const VOTES_URL = "votes.json";
+const VOTES_FALLBACK_URL = "https://raw.githubusercontent.com/clau5/les-arcs-trip/main/votes.json";
+const TG_BOT = "dotdotbotagent";
 
 const FLIGHTS = [
   { id: "f1", airline: "Vueling", code: "VY", price: "€122", badge: "Cheapest Geneva", short: "Vueling BCN–GVA 6–10 Jan (€122)",
@@ -68,7 +70,7 @@ const STAYS = [
 ];
 
 const STORE = "les-arcs-trip-v1";
-const state = { name: "", flight: "", transfer: "", stay: "", own: { url: "", name: "", price: "" }, submitted: false, submittedName: "" };
+const state = { flight: "", transfer: "", stay: "", own: { url: "", name: "", price: "" }, voted: false, showResults: false };
 let results = null; // {votes, counts}
 let resultsError = "";
 let openStay = "";
@@ -94,13 +96,14 @@ function selBtn(selected, section, id, label) {
   return '<button type="button" class="sel" role="radio" aria-checked="' + (selected ? "true" : "false") + '" aria-label="' + esc(label) + '" data-sel="' + section + '" data-id="' + id + '"><span class="dot">' + (selected ? "✓" : "") + "</span></button>";
 }
 
+function firstName(v) { const n = String(v.name || v.username || "Someone").trim(); return n.split(/\s+/)[0]; }
+function resultsVisible() { return !!(state.voted || state.showResults); }
 function votersFor(section, id) {
   if (!results || !results.votes) return [];
-  return results.votes.filter((v) => v[section] === id).map((v) => v.name + (section === "stay" && id === "own" && v.customName ? " (" + v.customName + ")" : ""));
+  return results.votes.filter((v) => v[section] === id).map((v) => firstName(v));
 }
 function voteLine(section, id) {
-  if (!state.submitted) return "";
-  if (!VOTE_API_URL) return '<div class="votes">Voting not live yet</div>';
+  if (!resultsVisible()) return "";
   if (!results) return '<div class="votes">' + (resultsError ? esc(resultsError) : "Loading votes…") + "</div>";
   const who = votersFor(section, id);
   return '<div class="votes"><b>' + who.length + (who.length === 1 ? " vote" : " votes") + "</b>" + (who.length ? " · " + esc(who.join(", ")) : "") + "</div>";
@@ -191,21 +194,45 @@ function picks() {
 }
 function pickLine() {
   const p = picks();
-  return (state.name.trim() || "Name") + ": " + (p.f ? p.f.short : "—") + " · " + (p.t ? p.t.short : "—") + " · " + (p.st || "—");
+  return (p.f ? p.f.short : "—") + " · " + (p.t ? p.t.short : "—") + " · " + (p.st || "—");
+}
+
+function voteUrl() {
+  return "https://t.me/" + TG_BOT + "?start=v_" + state.flight + "_" + state.transfer + "_" + state.stay;
+}
+
+const SHOW_LINK = ' <button type="button" class="linkbtn" id="show-results">Show results</button>';
+
+function tally(section, list) {
+  return list.map((x) => {
+    const who = votersFor(section, x.id);
+    return who.length ? esc(x.short || x.name) + ": <b>" + who.length + "</b> (" + esc(who.join(", ")) + ")" : "";
+  }).filter(Boolean);
 }
 
 function resultsHtml() {
-  if (!state.submitted) return '<div class="status">Submit your vote to see how everyone voted.</div>';
-  if (!VOTE_API_URL) return '<div class="status">Voting not live yet. Your pick is saved on this device.</div>';
+  if (!resultsVisible()) return '<div class="status">Vote in Telegram to see how everyone voted, or' + SHOW_LINK + '.</div>';
   if (!results) return '<div class="status">' + (resultsError ? esc(resultsError) : "Loading votes…") + "</div>";
   const votes = results.votes || [];
-  const rows = votes.map((v) => {
-    const f = FLIGHTS.find((x) => x.id === v.flight), t = TRANSFERS.find((x) => x.id === v.transfer);
-    const s = v.stay === "own" ? (v.customName || "Own listing") + (v.customUrl ? " · " + v.customUrl : "") : (STAYS.find((x) => x.id === v.stay) || {}).short;
-    return '<div class="r"><b>' + esc(v.name) + "</b>: " + esc(f ? f.short : v.flight) + " · " + esc(t ? t.short : v.transfer) + " · " + esc(s || v.stay) + "</div>";
-  });
-  return '<div class="results"><div><b>' + votes.length + (votes.length === 1 ? " vote" : " votes") + ' so far</b></div>' + rows.join("") +
-    '<div class="btn-row"><button type="button" class="btn quiet" id="refresh">Refresh votes</button></div></div>';
+  let out = '<div class="results">';
+  if (!votes.length) {
+    out += '<div>No votes yet.</div>';
+  } else {
+    out += '<div><b>' + votes.length + (votes.length === 1 ? " vote" : " votes") + ' so far</b></div>';
+    const groups = [["Flights", "flight", FLIGHTS], ["Transfers", "transfer", TRANSFERS], ["Stays", "stay", STAYS.concat([{ id: "own", short: "Own listing" }])]];
+    groups.forEach((g) => {
+      const rows = tally(g[1], g[2]);
+      if (rows.length) out += '<div class="r"><span class="k">' + g[0] + '</span> ' + rows.join(" · ") + "</div>";
+    });
+    out += votes.map((v) => {
+      const f = FLIGHTS.find((x) => x.id === v.flight), t = TRANSFERS.find((x) => x.id === v.transfer);
+      const s = v.stay === "own" ? "Own listing" : (STAYS.find((x) => x.id === v.stay) || {}).short;
+      return '<div class="r"><b>' + esc(firstName(v)) + "</b>: " + esc(f ? f.short : v.flight) + " · " + esc(t ? t.short : v.transfer) + " · " + esc(s || v.stay) + "</div>";
+    }).join("");
+  }
+  out += '<div class="btn-row"><button type="button" class="btn quiet" id="refresh">Refresh votes</button></div>';
+  out += '<div class="small">Updates within ~5 min of voting.</div></div>';
+  return out;
 }
 
 function render() {
@@ -215,21 +242,33 @@ function render() {
   const detail = STAYS.find((x) => x.id === openStay);
   document.getElementById("stays").innerHTML = detail ? detailHtml(detail) : STAYS.map(stayHtml).join("") + ownHtml();
   document.getElementById("picks").innerHTML = "<div>Flight: " + esc(p.f ? p.f.short : "Pick a flight") + "</div><div>Transfer: " + esc(p.t ? p.t.short : "Pick a transfer") + "</div><div>Stay: " + esc(p.st || "Pick a stay") + "</div>";
-  const nameEl = document.getElementById("voter-name");
-  if (nameEl.value !== state.name) nameEl.value = state.name;
   document.getElementById("line").textContent = pickLine();
-  const ready = p.count === 3 && state.name.trim().length > 0;
+  const ready = p.count === 3;
   const sub = document.getElementById("submit");
-  sub.disabled = !ready;
-  sub.textContent = state.submitted ? "Update my vote" : "Submit my vote";
+  updateVoteBtn(sub, ready);
+  const ownNote = document.getElementById("own-note");
+  ownNote.hidden = state.stay !== "own";
   document.getElementById("results").innerHTML = resultsHtml();
   const bar = document.getElementById("bar");
   bar.classList.toggle("hidden", !!detail);
   document.getElementById("bar-count").textContent = p.count + "/3 picked";
-  const barBtn = document.getElementById("bar-submit");
-  barBtn.disabled = !ready;
-  barBtn.textContent = state.submitted ? "Update my vote" : "Submit my vote";
+  updateVoteBtn(document.getElementById("bar-submit"), ready);
   save();
+}
+
+function updateVoteBtn(el, ready) {
+  el.textContent = "Vote in Telegram";
+  if (ready) {
+    el.href = voteUrl();
+    el.removeAttribute("aria-disabled");
+    el.classList.remove("disabled");
+    el.tabIndex = 0;
+  } else {
+    el.removeAttribute("href");
+    el.setAttribute("aria-disabled", "true");
+    el.classList.add("disabled");
+    el.tabIndex = -1;
+  }
 }
 
 function setPick(section, id) {
@@ -238,42 +277,38 @@ function setPick(section, id) {
 }
 
 async function fetchResults() {
-  if (!VOTE_API_URL || !state.submitted) return;
+  if (!resultsVisible()) return;
   resultsError = "";
-  try {
-    const r = await fetch(VOTE_API_URL + (VOTE_API_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now());
-    const data = await r.json();
-    results = { votes: Array.isArray(data.votes) ? data.votes : [], counts: data.counts || {} };
-  } catch (e) {
+  const bust = "?t=" + Date.now();
+  let data = null;
+  for (const url of [VOTES_URL + bust, VOTES_FALLBACK_URL + bust]) {
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) continue;
+      data = await r.json();
+      break;
+    } catch (e) { /* try next */ }
+  }
+  if (data) {
+    // One vote per Telegram user: keep the latest if a user appears twice.
+    const byUser = new Map();
+    (Array.isArray(data.votes) ? data.votes : []).forEach((v, i) => {
+      if (v && typeof v === "object") byUser.set(v.tg_id != null ? "id" + v.tg_id : "row" + i, v);
+    });
+    results = { votes: [...byUser.values()] };
+  } else {
     resultsError = "Couldn't load votes. Try Refresh votes.";
   }
   render();
 }
 
-async function submitVote() {
-  const p = picks();
-  const name = state.name.trim();
-  if (p.count < 3 || !name) { setStatus("Enter your name and pick one flight, one transfer and one stay."); return; }
-  const payload = {
-    name: name, flight: state.flight, transfer: state.transfer, stay: state.stay,
-    customUrl: state.stay === "own" ? state.own.url.trim() : "", customName: state.stay === "own" ? state.own.name.trim() : "",
-    ts: new Date().toISOString(),
-  };
-  if (!VOTE_API_URL) {
-    state.submitted = true; state.submittedName = name; render();
-    setStatus("Voting not live yet. Your pick is saved on this device.");
-    return;
-  }
-  setStatus("Sending…");
-  try {
-    await fetch(VOTE_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
-    state.submitted = true; state.submittedName = name;
-    render();
-    setStatus("Vote saved for " + name + ".");
-    await fetchResults();
-  } catch (e) {
-    setStatus("Couldn't send your vote. Check your connection and try again.");
-  }
+function markVoted() {
+  state.voted = true;
+  render();
+  setStatus(state.stay === "own"
+    ? "Opened Telegram. Send the message there to count your vote, and paste your listing link in the group too."
+    : "Opened Telegram. Send the message there to count your vote.");
+  fetchResults();
 }
 function setStatus(msg) { const el = document.getElementById("submit-status"); if (el) el.textContent = msg; }
 
@@ -281,6 +316,13 @@ document.addEventListener("click", (e) => {
   const t = e.target;
   const sel = t.closest("[data-sel]");
   if (sel) { e.stopPropagation(); setPick(sel.getAttribute("data-sel"), sel.getAttribute("data-id")); return; }
+  const vb = t.closest("#submit") || t.closest("#bar-submit");
+  if (vb) {
+    if (picks().count < 3) { e.preventDefault(); return; }
+    // Let the link open Telegram, then remember that this person voted.
+    setTimeout(markVoted, 0);
+    return;
+  }
   if (t.closest("a")) return;
   const zoom = t.closest("[data-zoom]");
   if (zoom) { bigPhoto = Number(zoom.getAttribute("data-zoom")); render(); return; }
@@ -290,7 +332,7 @@ document.addEventListener("click", (e) => {
   if (sd) { state.stay = sd.getAttribute("data-select-detail"); render(); return; }
   if (t.closest("#own-remove")) { state.own = { url: "", name: "", price: "" }; if (state.stay === "own") state.stay = ""; render(); return; }
   if (t.closest("#refresh")) { results = null; render(); fetchResults(); return; }
-  if (t.closest("#submit") || t.closest("#bar-submit")) { submitVote(); return; }
+  if (t.closest("#show-results")) { state.showResults = true; results = null; render(); fetchResults(); return; }
   if (t.closest("#copy")) { copyLine(); return; }
   const open = t.closest("[data-open]");
   if (open) { openStay = open.getAttribute("data-open"); bigPhoto = -1; render();  }
@@ -302,7 +344,6 @@ document.addEventListener("keydown", (e) => {
 
 document.addEventListener("input", (e) => {
   const id = e.target.id;
-  if (id === "voter-name") { state.name = e.target.value; save(); updateButtons(); }
   if (id === "own-url" || id === "own-name" || id === "own-price") {
     const was = ownReady();
     state.own[id === "own-url" ? "url" : id === "own-name" ? "name" : "price"] = e.target.value;
@@ -319,9 +360,10 @@ function updateOwnCardText() {
 }
 function updateButtons() {
   const p = picks();
-  const ready = p.count === 3 && state.name.trim().length > 0;
-  document.getElementById("submit").disabled = !ready;
-  document.getElementById("bar-submit").disabled = !ready;
+  const ready = p.count === 3;
+  updateVoteBtn(document.getElementById("submit"), ready);
+  updateVoteBtn(document.getElementById("bar-submit"), ready);
+  document.getElementById("own-note").hidden = state.stay !== "own";
   document.getElementById("line").textContent = pickLine();
 }
 
