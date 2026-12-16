@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Arcs · pick your trip</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Les Arcs · pick your trip</h1>
+    <p class="meta">Barcelona → Les Arcs · Wed 6 – Sun 10 Jan 2027 · tap the circle to pick one per section</p>
+  </header>
+
+  <section>
+    <h2>Flights</h2>
+    <p class="cap">Round trip, per person · bags extra</p>
+    <div class="stack" id="flights" role="radiogroup" aria-label="Flights"></div>
+  </section>
+
+  <section>
+    <h2>Transfers</h2>
+    <p class="cap">Airport → Les Arcs · return, per person</p>
+    <div class="stack" id="transfers" role="radiogroup" aria-label="Transfers"></div>
+  </section>
+
+  <section id="stays-section">
+    <h2>Accommodation</h2>
+    <p class="cap">Weekly rentals, Sat–Sat · tap a card for all photos and details</p>
+    <div class="stack" id="stays" role="radiogroup" aria-label="Accommodation"></div>
+  </section>
+
+  <section>
+    <h2>My vote</h2>
+    <div class="picks" id="picks"></div>
+    <div class="field" style="margin-top:10px"><label for="voter-name">Your name</label><input type="text" id="voter-name" placeholder="Name" autocomplete="given-name"></div>
+    <div class="summary" id="line"></div>
+    <div class="btn-row">
+      <button type="button" class="btn primary" id="submit" disabled>Submit my vote</button>
+      <button type="button" class="btn quiet" id="copy">Copy my picks</button>
+    </div>
+    <div class="status" id="submit-status"></div>
+    <div id="results"></div>
+    <div class="small">Submitting with the same name replaces your earlier vote.</div>
+  </section>
+
+  <p class="foot">Fares checked 16 Dec 2026 and may move. Photos and details from each listing.</p>
+</div>
+
+<div class="bottom-bar" id="bar">
+  <span id="bar-count">0/3 picked</span>
+  <button type="button" class="btn primary" id="bar-submit" disabled>Submit my vote</button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
